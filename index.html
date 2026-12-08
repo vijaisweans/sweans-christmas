@@ -126,6 +126,7 @@ h1 .main{font-size:clamp(30px,8.4vw,84px);white-space:nowrap}
 .f{margin-bottom:18px}
 label{display:block;font-weight:800;margin-bottom:6px}
 .req{color:var(--red);white-space:nowrap}
+.saveSt{font-size:14px;font-weight:700;margin:-4px 0 10px}.saveSt.saving{color:#b7791f}.saveSt.saved{color:#2f855a}.saveSt.retry{color:#c05621}
 .hint{font-size:13px;color:var(--soft);margin:4px 0 0}
 input{width:100%;font:16px Nunito,sans-serif;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px}
 input:focus{outline:3px solid var(--gold);outline-offset:1px;border-color:transparent}
@@ -149,7 +150,7 @@ button.go:disabled{cursor:not-allowed;filter:grayscale(.75) brightness(.8);opaci
     </div>
     <div class="f">
       <label for="em">Email ID <span class="req">*</span></label>
-      <input id="em" name="em" type="email" autocomplete="email" maxlength="120" required placeholder="you@company.com">
+      <input id="em" name="em" type="email" autocomplete="email" maxlength="120" required placeholder="you@sweans.com">
       <p class="err" id="emE"></p>
     </div>
     <div class="f">
@@ -179,6 +180,7 @@ button.go:disabled{cursor:not-allowed;filter:grayscale(.75) brightness(.8);opaci
   <h2 id="dHead">Sweet! You're in.</h2>
   <p id="dLine">Thanks. Your suggestion:</p>
   <p class="big" id="dSug"></p>
+  <p class="saveSt" id="dSave" hidden><span id="dSaveT"></span></p>
   <p>We'll reveal the winning name on <strong>Friday, 11 December</strong>. Keep an eye out!</p>
   <p class="locked"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg><span id="dLockT">Your entry is locked in. Only one entry per person.</span></p>
 </section>
@@ -273,7 +275,7 @@ body.decor #band{display:block;animation:bandIn 1s ease-out both}
    Same calls as google.script.run, so the page code is unchanged. */
 (function(){
   var API='https://script.google.com/macros/s/AKfycbyU6ooRtuyEgw3DrNuqcqRwNhXrDTIPstn72ZxZwMyRyJsZGsRQ6tyPcMcb8kmdoyddsw/exec';
-  function get(q){return fetch(API+q,{cache:'no-store'}).then(function(r){return r.json()})}
+  function get(q){var c=window.AbortController?new AbortController():null,t=c&&setTimeout(function(){c.abort()},10000);return fetch(API+q,{cache:'no-store',signal:c?c.signal:undefined}).then(function(r){return r.json()}).then(function(j){clearTimeout(t);return j},function(e){clearTimeout(t);throw e})}
   function post(b,ms){var c=window.AbortController?new AbortController():null,t=c&&setTimeout(function(){c.abort()},ms||15000);
     return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b),signal:c?c.signal:undefined})
       .then(function(r){return r.json()}).then(function(j){clearTimeout(t);return j},function(e){clearTimeout(t);throw e})}
@@ -550,43 +552,64 @@ let rt=0;
 window.startDecor=()=>{if(built)return;built=true;document.body.classList.add('decor');band();sides();snow();addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(band,200)})};
 })();
 
-/* ---------- validation ---------- */
+/* ---------- validation (strict: one entry per @sweans.com email) ---------- */
+const DOMAIN='sweans.com';
+const normEmail=v=>{v=String(v||'').trim().toLowerCase();const m=v.match(/^([^@+\s]+)(\+[^@]*)?@([^@\s]+)$/);return m?m[1]+'@'+m[3]:v};
 const emailOk=v=>!v||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+const emailCo=v=>normEmail(v).endsWith('@'+DOMAIN);
+let emState='',emFor='',emSeq=0,emT=0;
 function check(id){const v=$(id).value.trim();let m='';
   if(id==='nm'&&!v)m='Please enter your name.';
   if(id==='sg'&&!v)m='Please suggest a name for the celebration.';
-  if(id==='em')m=!v?'Please enter your email ID.':!emailOk(v)?'That email doesn\'t look right.':'';
+  if(id==='em')m=!v?'Please enter your email ID.':!emailOk(v)?'That email doesn\'t look right.':!emailCo(v)?'Please use your @sweans.com work email.':'';
   $(id+'E').textContent=m;$(id).setAttribute('aria-invalid',m?'true':'false');return!m}
 for(const id of['nm','em','sg'])$(id).addEventListener('blur',()=>check(id));
-function syncGo(){const e=$('em').value.trim(),ok=!!($('nm').value.trim()&&e&&emailOk(e)&&$('sg').value.trim());$('go').disabled=!ok;$('goHint').hidden=ok}
+function emCleared(){const e=$('em').value.trim();return emailOk(e)&&emailCo(e)&&emFor===normEmail(e)&&emState==='free'}
+function syncGo(){const e=$('em').value.trim(),filled=!!($('nm').value.trim()&&e&&$('sg').value.trim()),valid=!!e&&emailOk(e)&&emailCo(e),ok=filled&&emCleared();
+  $('go').disabled=!ok;$('goHint').hidden=ok;
+  $('goHint').textContent=!filled?'Fill in all the fields above to submit your entry.':!valid?'Please use your @sweans.com work email.':emState==='error'?'Couldn’t check your email yet. Trying again…':'Checking your email…'}
 for(const id of['nm','em','sg'])for(const ev of['input','change'])$(id).addEventListener(ev,syncGo);
+/* check the email against the Sheet as soon as it is typed; Submit stays locked until it is cleared */
+function emCheck(){const raw=$('em').value.trim();if(!raw||!emailOk(raw)||!emailCo(raw)){syncGo();return}
+  const n=normEmail(raw);if(emFor===n&&(emState==='free'||emState==='checking'))return;emFor=n;emState='checking';syncGo();const my=++emSeq;
+  google.script.run.withSuccessHandler(taken=>{if(my!==emSeq)return;if(taken){emState='taken';saveEntry({name:$('nm').value.trim(),email:n,locked:1});showAlready()}else emState='free';syncGo()})
+    .withFailureHandler(()=>{if(my!==emSeq)return;emState='error';syncGo();setTimeout(()=>{if(emFor===n&&emState==='error'){emFor='';emCheck()}},2000)}).hasEntry(n)}
+$('em').addEventListener('input',()=>{clearTimeout(emT);emT=setTimeout(emCheck,450)});$('em').addEventListener('blur',emCheck);
 syncGo();setTimeout(syncGo,800);
 
 /* ---------- saving to Google Sheet ---------- */
 function saveEntry(o){const s=JSON.stringify(o);try{localStorage.setItem('sugarplumEntry',s)}catch(e){}try{document.cookie='sugarplumEntry='+encodeURIComponent(s)+'; max-age=2592000; path=/; SameSite=Lax'}catch(e){}}
 function clearEntry(){try{localStorage.removeItem('sugarplumEntry')}catch(e){}try{document.cookie='sugarplumEntry=; max-age=0; path=/'}catch(e){}}
-function showDone(v){$('dHead').textContent='Sweet! You\'re in.';$('dLine').textContent='Thanks, '+v.name+'. Your suggestion:';$('dSug').hidden=false;$('dSug').textContent='\u201C'+v.suggestion+'\u201D';$('formCard').style.display='none';$('done').classList.add('on')}
-function showClosed(v){const ld=document.querySelector('.lede');if(ld)ld.textContent='Entries are now closed. Thank you for all the sweet suggestions!';$('dHead').textContent='Entries are closed';$('dLine').textContent=v&&v.suggestion?'Thanks for taking part, '+v.name+'. Your suggestion:':'The Sugarplum Name Hunt closed on Thursday, 10 December. Thank you to everyone who took part!';$('dSug').hidden=!(v&&v.suggestion);if(v&&v.suggestion)$('dSug').textContent='\u201C'+v.suggestion+'\u201D';$('dLockT').textContent='New entries are no longer accepted.';$('formCard').style.display='none';$('done').classList.add('on')}
-function showAlready(){$('dHead').textContent='You\'re already in!';$('dLine').textContent='This email has already entered the Sugarplum Name Hunt.';$('dSug').hidden=true;$('formCard').style.display='none';$('done').classList.add('on')}
+function showDone(v){$('dHead').textContent='Sweet! You\'re in.';$('dLine').textContent='Thanks, '+v.name+'. Your suggestion:';$('dSug').hidden=false;$('dSug').textContent='“'+v.suggestion+'”';$('formCard').style.display='none';$('done').classList.add('on')}
+function showClosed(v){const ld=document.querySelector('.lede');if(ld)ld.textContent='Entries are now closed. Thank you for all the sweet suggestions!';$('dHead').textContent='Entries are closed';$('dLine').textContent=v&&v.suggestion?'Thanks for taking part, '+v.name+'. Your suggestion:':'The Sugarplum Name Hunt closed on Thursday, 10 December. Thank you to everyone who took part!';$('dSug').hidden=!(v&&v.suggestion);if(v&&v.suggestion)$('dSug').textContent='“'+v.suggestion+'”';$('dLockT').textContent='New entries are no longer accepted.';$('dSave').hidden=true;$('formCard').style.display='none';$('done').classList.add('on')}
+function showAlready(){$('dHead').textContent='You\'re already in!';$('dLine').textContent='This email has already entered the Sugarplum Name Hunt.';$('dSug').hidden=true;$('dSave').hidden=true;$('formCard').style.display='none';$('done').classList.add('on')}
+function saveSt(cls,txt){$('dSave').hidden=false;$('dSave').className='saveSt '+cls;$('dSaveT').textContent=txt}
+/* Save in the background. The entry is kept on the phone as "pending" until Google confirms,
+   so it is re-sent automatically if the connection drops or the page is closed. */
+let sending=false;
+function sendEntry(v){if(sending)return;sending=true;saveSt('saving','Saving your entry…');
+  const slow=setTimeout(()=>saveSt('saving','Saving your entry… (slow connection, please keep this page open)'),5000);
+  google.script.run
+    .withSuccessHandler(()=>{clearTimeout(slow);sending=false;saveEntry({name:v.name,email:v.email,suggestion:v.suggestion});saveSt('saved','✓ Saved. Your entry is in the contest.')})
+    .withFailureHandler(err=>{clearTimeout(slow);sending=false;const m=String(err&&err.message||err);
+      if(m.indexOf('CLOSED')>-1){clearEntry();showClosed(null);return}
+      if(m.indexOf('ALREADY_ENTERED')>-1){saveEntry({name:v.name,email:v.email,suggestion:v.suggestion});saveSt('saved','✓ Saved. Your entry is in the contest.');return}
+      if(/required|Invalid|DOMAIN/.test(m)){clearEntry();$('done').classList.remove('on');$('formCard').style.display='';$('saveE').textContent=m.indexOf('DOMAIN')>-1?'Please use your @sweans.com work email.':'Sorry, your entry couldn\'t be saved. Please check the fields and try again.';syncGo();return}
+      saveSt('retry','Connection problem. Retrying automatically…');setTimeout(()=>sendEntry(v),4000)})
+    .submitEntry({name:v.name,email:v.email,suggestion:v.suggestion})}
 
 $('f').addEventListener('submit',e=>{e.preventDefault();$('saveE').textContent='';
   const ok=[check('nm'),check('em'),check('sg')];if(ok.includes(false)){const bad=['nm','em','sg'][ok.indexOf(false)];$(bad).focus();return}
-  const v={name:$('nm').value.trim(),email:$('em').value.trim(),suggestion:$('sg').value.trim()};
-  $('go').disabled=true;$('goT').textContent='Sending…';const slowT=setTimeout(()=>{if($('goT').textContent==='Sending…')$('goT').textContent='Almost there…'},4000);
-  const reset=()=>{clearTimeout(slowT);$('goT').textContent='Submit my sweet name';syncGo()};
-  google.script.run
-    .withSuccessHandler(()=>{reset();saveEntry(v);showDone(v)})
-    .withFailureHandler(err=>{reset();if(String(err&&err.message||err).indexOf('CLOSED')>-1){showClosed(null)}else if(String(err&&err.message||err).indexOf('ALREADY_ENTERED')>-1){saveEntry({name:v.name,email:v.email,locked:1});showAlready()}else{$('saveE').textContent='Sorry, your entry couldn\'t be saved. Please try again.'}})
-    .submitEntry(v);
+  if(!emCleared()){emCheck();syncGo();return}
+  const v={name:$('nm').value.trim(),email:normEmail($('em').value),suggestion:$('sg').value.trim(),pending:1};
+  saveEntry(v);showDone(v);scrollTo({top:0,behavior:'smooth'});sendEntry(v);
 });
 
 /* returning visitor: show their locked entry straight away (no intro, no form) */
-try{const sv=window.__returning;if(sv){if(window.__closed)showClosed(sv);else if(sv.suggestion)showDone(sv);else showAlready();const mn=document.querySelector('main');mn.classList.add('show');if(window.startDecor)window.startDecor();const m1=()=>{document.removeEventListener('pointerup',m1,true);if(window.__startMusic)window.__startMusic()};document.addEventListener('pointerup',m1,true);if(sv.email&&!window.__closed)google.script.run.withSuccessHandler(ok=>{if(!ok){clearEntry();$('done').classList.remove('on');$('formCard').style.display='';syncGo()}}).hasEntry(sv.email)}}catch(e){}
+try{const sv=window.__returning;if(sv){if(window.__closed)showClosed(sv);else if(sv.suggestion)showDone(sv);else showAlready();const mn=document.querySelector('main');mn.classList.add('show');if(window.startDecor)window.startDecor();const m1=()=>{document.removeEventListener('pointerup',m1,true);if(window.__startMusic)window.__startMusic()};document.addEventListener('pointerup',m1,true);if(sv.pending&&sv.suggestion&&!window.__closed)sendEntry(sv);else if(sv.email&&!window.__closed)google.script.run.withSuccessHandler(ok=>{if(!ok){clearEntry();$('done').classList.remove('on');$('formCard').style.display='';syncGo()}}).hasEntry(sv.email)}}catch(e){}
 /* new browser or device: as soon as the email is typed, check the Sheet and lock the form if it has already entered */
 /* page left open past the deadline: reload into the closed screen */
 {const left=(window.__closeAt||0)-Date.now();if(left>0&&left<2147000000)setTimeout(()=>location.reload(),left+1000)}
-let emT=0,emLast='';function emCheck(){const v=$('em').value.trim().toLowerCase();if(!v||!emailOk(v)||v===emLast)return;emLast=v;google.script.run.withSuccessHandler(ok=>{if(ok&&$('em').value.trim().toLowerCase()===v){saveEntry({name:$('nm').value.trim(),email:v,locked:1});showAlready()}}).hasEntry(v)}
-$('em').addEventListener('blur',emCheck);$('em').addEventListener('input',()=>{clearTimeout(emT);emT=setTimeout(emCheck,900)});
 
 /* ---------- participants window ---------- */
 const lockSvg='<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>';
