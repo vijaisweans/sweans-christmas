@@ -274,14 +274,23 @@ body.decor #band{display:block;animation:bandIn 1s ease-out both}
 (function(){
   var API='https://script.google.com/macros/s/AKfycbyU6ooRtuyEgw3DrNuqcqRwNhXrDTIPstn72ZxZwMyRyJsZGsRQ6tyPcMcb8kmdoyddsw/exec';
   function get(q){return fetch(API+q,{cache:'no-store'}).then(function(r){return r.json()})}
-  function post(b){return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(function(r){return r.json()})}
+  function post(b,ms){var c=window.AbortController?new AbortController():null,t=c&&setTimeout(function(){c.abort()},ms||15000);
+    return fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b),signal:c?c.signal:undefined})
+      .then(function(r){return r.json()}).then(function(j){clearTimeout(t);return j},function(e){clearTimeout(t);throw e})}
+  /* Submit: if the phone's connection stalls, stop after 15 s and try once more.
+     If the first try did reach the Sheet, the retry answers ALREADY_ENTERED, which means it was saved. */
+  function submit(v){var b={api:'submitEntry',entry:v};return post(b,15000).catch(function(){return post(b,20000).then(function(j){if(j&&!j.ok&&/ALREADY_ENTERED/.test(j.error||''))return{ok:true,data:true};return j})})}
+  /* Warm-up: open the connection to Google early so the real submit is quick */
+  var warmAt=0;function warm(){var n=Date.now();if(n-warmAt<60000)return;warmAt=n;fetch(API+'?api=hasEntry&email=',{cache:'no-store'}).catch(function(){})}
+  window.__warmApi=warm;setTimeout(warm,1500);
+  document.addEventListener('focusin',function(e){if(e.target&&/^(nm|em|sg)$/.test(e.target.id))warm()});
   function retry(fn){return fn().catch(function(){return new Promise(function(res){setTimeout(res,800)}).then(fn)})}
   function runner(){var ok=function(){},fail=function(){};var r={
     withSuccessHandler:function(f){ok=f;return r},
     withFailureHandler:function(f){fail=f;return r},
     getParticipants:function(){go(function(){return get('?api=participants')})},
     hasEntry:function(e){go(function(){return get('?api=hasEntry&email='+encodeURIComponent(e||''))})},
-    submitEntry:function(v){go(function(){return post({api:'submitEntry',entry:v})},true)}};
+    submitEntry:function(v){go(function(){return submit(v)},true)}};
     function go(fn,once){(once?fn():retry(fn)).then(function(j){if(j&&j.ok)ok(j.data);else fail(new Error(j&&j.error||'Request failed'))}).catch(function(e){fail(e)})}
     return r}
   window.google=window.google||{};google.script={};Object.defineProperty(google.script,'run',{get:runner});
@@ -563,8 +572,8 @@ function showAlready(){$('dHead').textContent='You\'re already in!';$('dLine').t
 $('f').addEventListener('submit',e=>{e.preventDefault();$('saveE').textContent='';
   const ok=[check('nm'),check('em'),check('sg')];if(ok.includes(false)){const bad=['nm','em','sg'][ok.indexOf(false)];$(bad).focus();return}
   const v={name:$('nm').value.trim(),email:$('em').value.trim(),suggestion:$('sg').value.trim()};
-  $('go').disabled=true;$('goT').textContent='Sending…';
-  const reset=()=>{$('goT').textContent='Submit my sweet name';syncGo()};
+  $('go').disabled=true;$('goT').textContent='Sending…';const slowT=setTimeout(()=>{if($('goT').textContent==='Sending…')$('goT').textContent='Almost there…'},4000);
+  const reset=()=>{clearTimeout(slowT);$('goT').textContent='Submit my sweet name';syncGo()};
   google.script.run
     .withSuccessHandler(()=>{reset();saveEntry(v);showDone(v)})
     .withFailureHandler(err=>{reset();if(String(err&&err.message||err).indexOf('CLOSED')>-1){showClosed(null)}else if(String(err&&err.message||err).indexOf('ALREADY_ENTERED')>-1){saveEntry({name:v.name,email:v.email,locked:1});showAlready()}else{$('saveE').textContent='Sorry, your entry couldn\'t be saved. Please try again.'}})
