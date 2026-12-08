@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* returning visitor who already entered: skip the intro */try{var k='sugarplumEntry',s=null;try{s=localStorage.getItem(k)}catch(e){}if(!s){var m=document.cookie.match(/(?:^|; )sugarplumEntry=([^;]*)/);if(m)s=decodeURIComponent(m[1])}var o=s&&JSON.parse(s);if(o&&(o.suggestion||o.locked)){window.__returning=o;document.documentElement.className+=' returning'}}catch(e){}</script>
 <title>The Great Sugarplum Name Hunt | Sweans Christmas</title>
 <meta name="description" content="Suggest a name for the Sweans Christmas celebration. Winner revealed Friday, 11 December.">
 <meta property="og:title" content="The Great Sugarplum Name Hunt">
@@ -26,6 +27,7 @@ main{position:relative;z-index:1;max-width:620px;margin:0 auto;padding:clamp(24p
 </head>
 <body>
 <style>
+.returning #intro{display:none!important}
 #intro{position:relative;overflow:hidden;height:100vh;height:100svh;min-height:520px;background:radial-gradient(75% 60% at 50% 42%,#5a1f07,#260a03 55%,#0e0402 100%);color:#fff;text-align:center;transition:opacity .5s .4s}
 #intro.out{opacity:0}
 #scene{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -276,9 +278,9 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 /* ---------- 3D mystery box intro ---------- */
 (()=>{
 const intro=document.getElementById('intro'),main=document.querySelector('main'),h=document.querySelector('#ctaTitle .main'),full=h.textContent,flash=document.getElementById('flash');
-main.classList.add('hide');
+if(!window.__returning)main.classList.add('hide');
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let typed=false,gone=false,raf=0,flyAt=-1;
+let typed=false,gone=false,raf=0,flyAt=-1;if(window.__returning)gone=true;
 function up(){if(intro.classList.contains('up'))return;intro.classList.add('up');if(still||typed)return;typed=true;h.textContent='';let n=0;const tick=()=>{h.textContent=full.slice(0,++n);if(n<full.length)setTimeout(tick,42)};setTimeout(tick,450)}
 /* ---------- sound effects (made in code with Web Audio) ---------- */
 let ac=null,master=null,muted=false,nbuf=null;
@@ -330,6 +332,7 @@ function musTick(){if(!ac||!musG||ac.state!=='running')return;if(mStart+S0len()<
   const e=S.ev[mIdx],t=mStart+e.t*S.spb;if(t>ahead)break;if(t>ac.currentTime-.05)play(e,t,S.spb);mIdx++}}
 function startMusic(){const a=audio();if(!a)return;if(!musG){musG=a.createGain();musG.gain.value=musOn?.6:0;musG.connect(a.destination)}
  const b=document.getElementById('mus');b.hidden=false;setMusUi();if(!musTimer){mSong=0;mIdx=0;mStart=a.currentTime+.6;musTimer=setInterval(musTick,60)}}
+window.__startMusic=startMusic;
 function setMusUi(){const b=document.getElementById('mus');b.setAttribute('aria-pressed',String(musOn));document.getElementById('musT').textContent=musOn?'Music on':'Music off';b.setAttribute('aria-label',musOn?'Christmas music is on. Turn it off':'Christmas music is off. Turn it on')}
 document.getElementById('mus').addEventListener('click',()=>{musOn=!musOn;try{localStorage.setItem('sugarplumMusic',musOn?'on':'off')}catch(e){}setMusUi();const a=audio();if(a&&musG)musG.gain.setTargetAtTime(musOn?.6:0,a.currentTime,.15)});
 document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden){ac.suspend()}else{const p=ac.resume();if(p&&p.catch)p.catch(()=>{})}});
@@ -485,7 +488,7 @@ function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(.05,(now-
   renderer.render(scene,cam);
   if(still)cancelAnimationFrame(raf);
 }
-raf=requestAnimationFrame(frame);
+if(!window.__returning)raf=requestAnimationFrame(frame);
 })();
 /* ---------- festive decorations: lights, hanging ornaments, snow (shown after entering) ---------- */
 (()=>{
@@ -534,6 +537,8 @@ for(const id of['nm','em','sg'])for(const ev of['input','change'])$(id).addEvent
 syncGo();setTimeout(syncGo,800);
 
 /* ---------- saving to Google Sheet ---------- */
+function saveEntry(o){const s=JSON.stringify(o);try{localStorage.setItem('sugarplumEntry',s)}catch(e){}try{document.cookie='sugarplumEntry='+encodeURIComponent(s)+'; max-age=2592000; path=/; SameSite=Lax'}catch(e){}}
+function clearEntry(){try{localStorage.removeItem('sugarplumEntry')}catch(e){}try{document.cookie='sugarplumEntry=; max-age=0; path=/'}catch(e){}}
 function showDone(v){$('dHead').textContent='Sweet! You\'re in.';$('dLine').textContent='Thanks, '+v.name+'. Your suggestion:';$('dSug').hidden=false;$('dSug').textContent='\u201C'+v.suggestion+'\u201D';$('formCard').style.display='none';$('done').classList.add('on')}
 function showAlready(){$('dHead').textContent='You\'re already in!';$('dLine').textContent='This email has already entered the Sugarplum Name Hunt.';$('dSug').hidden=true;$('formCard').style.display='none';$('done').classList.add('on')}
 
@@ -543,12 +548,16 @@ $('f').addEventListener('submit',e=>{e.preventDefault();$('saveE').textContent='
   $('go').disabled=true;$('goT').textContent='Sending…';
   const reset=()=>{$('goT').textContent='Submit my sweet name';syncGo()};
   google.script.run
-    .withSuccessHandler(()=>{reset();try{localStorage.setItem('sugarplumEntry',JSON.stringify(v))}catch(e){}showDone(v)})
-    .withFailureHandler(err=>{reset();if(String(err&&err.message||err).indexOf('ALREADY_ENTERED')>-1){try{localStorage.setItem('sugarplumEntry',JSON.stringify({name:v.name,email:v.email,locked:1}))}catch(e){}showAlready()}else{$('saveE').textContent='Sorry, your entry couldn\'t be saved. Please try again.'}})
+    .withSuccessHandler(()=>{reset();saveEntry(v);showDone(v)})
+    .withFailureHandler(err=>{reset();if(String(err&&err.message||err).indexOf('ALREADY_ENTERED')>-1){saveEntry({name:v.name,email:v.email,locked:1});showAlready()}else{$('saveE').textContent='Sorry, your entry couldn\'t be saved. Please try again.'}})
     .submitEntry(v);
 });
 
-try{const sv=JSON.parse(localStorage.getItem('sugarplumEntry')||'null');if(sv&&(sv.suggestion||sv.locked)){if(sv.suggestion)showDone(sv);else showAlready();if(sv.email)google.script.run.withSuccessHandler(ok=>{if(!ok){try{localStorage.removeItem('sugarplumEntry')}catch(e){}$('done').classList.remove('on');$('formCard').style.display='';syncGo()}}).hasEntry(sv.email)}}catch(e){}
+/* returning visitor: show their locked entry straight away (no intro, no form) */
+try{const sv=window.__returning;if(sv){if(sv.suggestion)showDone(sv);else showAlready();const mn=document.querySelector('main');mn.classList.add('show');if(window.startDecor)window.startDecor();const m1=()=>{document.removeEventListener('pointerup',m1,true);if(window.__startMusic)window.__startMusic()};document.addEventListener('pointerup',m1,true);if(sv.email)google.script.run.withSuccessHandler(ok=>{if(!ok){clearEntry();$('done').classList.remove('on');$('formCard').style.display='';syncGo()}}).hasEntry(sv.email)}}catch(e){}
+/* new browser or device: as soon as the email is typed, check the Sheet and lock the form if it has already entered */
+let emT=0,emLast='';function emCheck(){const v=$('em').value.trim().toLowerCase();if(!v||!emailOk(v)||v===emLast)return;emLast=v;google.script.run.withSuccessHandler(ok=>{if(ok&&$('em').value.trim().toLowerCase()===v){saveEntry({name:$('nm').value.trim(),email:v,locked:1});showAlready()}}).hasEntry(v)}
+$('em').addEventListener('blur',emCheck);$('em').addEventListener('input',()=>{clearTimeout(emT);emT=setTimeout(emCheck,900)});
 
 /* ---------- participants window ---------- */
 const lockSvg='<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>';
