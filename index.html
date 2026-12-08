@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>/* returning visitor who already entered: skip the intro */try{var k='sugarplumEntry',s=null;try{s=localStorage.getItem(k)}catch(e){}if(!s){var m=document.cookie.match(/(?:^|; )sugarplumEntry=([^;]*)/);if(m)s=decodeURIComponent(m[1])}var o=s&&JSON.parse(s);if(o&&(o.suggestion||o.locked)){window.__returning=o;document.documentElement.className+=' returning'}}catch(e){}</script>
+<script>/* returning visitor who already entered: skip the intro */try{var k='sugarplumEntry',s=null;try{s=localStorage.getItem(k)}catch(e){}if(!s){var m=document.cookie.match(/(?:^|; )sugarplumEntry=([^;]*)/);if(m)s=decodeURIComponent(m[1])}var o=s&&JSON.parse(s);window.__closeAt=Date.parse('2026-12-10T23:59:59+05:30');if(Date.now()>=window.__closeAt){window.__closed=true;o=o||{closed:1}}if(o&&(o.suggestion||o.locked||o.closed)){window.__returning=o;document.documentElement.className+=' returning'}}catch(e){}</script>
 <title>The Great Sugarplum Name Hunt | Sweans Christmas</title>
 <meta name="description" content="Suggest a name for the Sweans Christmas celebration. Winner revealed Friday, 11 December.">
 <meta property="og:title" content="The Great Sugarplum Name Hunt">
@@ -163,7 +163,7 @@ button.go:disabled{cursor:not-allowed;filter:grayscale(.75) brightness(.8);opaci
   <p id="dLine">Thanks. Your suggestion:</p>
   <p class="big" id="dSug"></p>
   <p>We'll reveal the winning name on <strong>Friday, 11 December</strong>. Keep an eye out!</p>
-  <p class="locked"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>Your entry is locked in. Only one entry per person.</p>
+  <p class="locked"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg><span id="dLockT">Your entry is locked in. Only one entry per person.</span></p>
 </section>
 
 
@@ -540,6 +540,7 @@ syncGo();setTimeout(syncGo,800);
 function saveEntry(o){const s=JSON.stringify(o);try{localStorage.setItem('sugarplumEntry',s)}catch(e){}try{document.cookie='sugarplumEntry='+encodeURIComponent(s)+'; max-age=2592000; path=/; SameSite=Lax'}catch(e){}}
 function clearEntry(){try{localStorage.removeItem('sugarplumEntry')}catch(e){}try{document.cookie='sugarplumEntry=; max-age=0; path=/'}catch(e){}}
 function showDone(v){$('dHead').textContent='Sweet! You\'re in.';$('dLine').textContent='Thanks, '+v.name+'. Your suggestion:';$('dSug').hidden=false;$('dSug').textContent='\u201C'+v.suggestion+'\u201D';$('formCard').style.display='none';$('done').classList.add('on')}
+function showClosed(v){const ld=document.querySelector('.lede');if(ld)ld.textContent='Entries are now closed. Thank you for all the sweet suggestions!';$('dHead').textContent='Entries are closed';$('dLine').textContent=v&&v.suggestion?'Thanks for taking part, '+v.name+'. Your suggestion:':'The Sugarplum Name Hunt closed on Thursday, 10 December. Thank you to everyone who took part!';$('dSug').hidden=!(v&&v.suggestion);if(v&&v.suggestion)$('dSug').textContent='\u201C'+v.suggestion+'\u201D';$('dLockT').textContent='New entries are no longer accepted.';$('formCard').style.display='none';$('done').classList.add('on')}
 function showAlready(){$('dHead').textContent='You\'re already in!';$('dLine').textContent='This email has already entered the Sugarplum Name Hunt.';$('dSug').hidden=true;$('formCard').style.display='none';$('done').classList.add('on')}
 
 $('f').addEventListener('submit',e=>{e.preventDefault();$('saveE').textContent='';
@@ -549,13 +550,15 @@ $('f').addEventListener('submit',e=>{e.preventDefault();$('saveE').textContent='
   const reset=()=>{$('goT').textContent='Submit my sweet name';syncGo()};
   google.script.run
     .withSuccessHandler(()=>{reset();saveEntry(v);showDone(v)})
-    .withFailureHandler(err=>{reset();if(String(err&&err.message||err).indexOf('ALREADY_ENTERED')>-1){saveEntry({name:v.name,email:v.email,locked:1});showAlready()}else{$('saveE').textContent='Sorry, your entry couldn\'t be saved. Please try again.'}})
+    .withFailureHandler(err=>{reset();if(String(err&&err.message||err).indexOf('CLOSED')>-1){showClosed(null)}else if(String(err&&err.message||err).indexOf('ALREADY_ENTERED')>-1){saveEntry({name:v.name,email:v.email,locked:1});showAlready()}else{$('saveE').textContent='Sorry, your entry couldn\'t be saved. Please try again.'}})
     .submitEntry(v);
 });
 
 /* returning visitor: show their locked entry straight away (no intro, no form) */
-try{const sv=window.__returning;if(sv){if(sv.suggestion)showDone(sv);else showAlready();const mn=document.querySelector('main');mn.classList.add('show');if(window.startDecor)window.startDecor();const m1=()=>{document.removeEventListener('pointerup',m1,true);if(window.__startMusic)window.__startMusic()};document.addEventListener('pointerup',m1,true);if(sv.email)google.script.run.withSuccessHandler(ok=>{if(!ok){clearEntry();$('done').classList.remove('on');$('formCard').style.display='';syncGo()}}).hasEntry(sv.email)}}catch(e){}
+try{const sv=window.__returning;if(sv){if(window.__closed)showClosed(sv);else if(sv.suggestion)showDone(sv);else showAlready();const mn=document.querySelector('main');mn.classList.add('show');if(window.startDecor)window.startDecor();const m1=()=>{document.removeEventListener('pointerup',m1,true);if(window.__startMusic)window.__startMusic()};document.addEventListener('pointerup',m1,true);if(sv.email&&!window.__closed)google.script.run.withSuccessHandler(ok=>{if(!ok){clearEntry();$('done').classList.remove('on');$('formCard').style.display='';syncGo()}}).hasEntry(sv.email)}}catch(e){}
 /* new browser or device: as soon as the email is typed, check the Sheet and lock the form if it has already entered */
+/* page left open past the deadline: reload into the closed screen */
+{const left=(window.__closeAt||0)-Date.now();if(left>0&&left<2147000000)setTimeout(()=>location.reload(),left+1000)}
 let emT=0,emLast='';function emCheck(){const v=$('em').value.trim().toLowerCase();if(!v||!emailOk(v)||v===emLast)return;emLast=v;google.script.run.withSuccessHandler(ok=>{if(ok&&$('em').value.trim().toLowerCase()===v){saveEntry({name:$('nm').value.trim(),email:v,locked:1});showAlready()}}).hasEntry(v)}
 $('em').addEventListener('blur',emCheck);$('em').addEventListener('input',()=>{clearTimeout(emT);emT=setTimeout(emCheck,900)});
 
