@@ -150,7 +150,7 @@ button.go:disabled{cursor:not-allowed;filter:grayscale(.75) brightness(.8);opaci
     </div>
     <div class="f">
       <label for="em">Email ID <span class="req">*</span></label>
-      <input id="em" name="em" type="email" autocomplete="email" maxlength="120" required placeholder="you@sweans.com">
+      <input id="em" name="em" type="email" autocomplete="email" maxlength="120" required placeholder="you@company.com">
       <p class="err" id="emE"></p>
     </div>
     <div class="f">
@@ -552,11 +552,11 @@ let rt=0;
 window.startDecor=()=>{if(built)return;built=true;document.body.classList.add('decor');band();sides();snow();addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(band,200)})};
 })();
 
-/* ---------- validation (strict: one entry per @sweans.com email) ---------- */
+/* ---------- validation (strict: one entry per email) ---------- */
 const DOMAIN='sweans.com';
 const normEmail=v=>{v=String(v||'').trim().toLowerCase();const m=v.match(/^([^@+\s]+)(\+[^@]*)?@([^@\s]+)$/);return m?m[1]+'@'+m[3]:v};
 const emailOk=v=>!v||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
-const emailCo=v=>normEmail(v).endsWith('@'+DOMAIN);
+const emailCo=v=>true;
 let emState='',emFor='',emSeq=0,emT=0;
 function check(id){const v=$(id).value.trim();let m='';
   if(id==='nm'&&!v)m='Please enter your name.';
